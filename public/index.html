@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Enterprise Live Crypto Tracking Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen font-sans">
+    <script>
+        if (!localStorage.getItem('token')) { window.location.href = 'login.html'; }
+    </script>
+
+    <div class="container mx-auto p-4 max-w-7xl">
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-gray-800 pb-4 gap-4">
+            <div>
+                <h1 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400 tracking-tight">⚡ LiveCrypto Quantum</h1>
+                <p class="text-xs text-gray-400 mt-0.5">Welcome, <span id="user-display" class="font-bold text-indigo-400"></span> | <button onclick="logout()" class="text-red-400 underline font-semibold">Exit</button></p>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <div>
+                    <label class="block text-right text-gray-500 text-[10px] uppercase font-bold tracking-wider mb-1">Base Valuation</label>
+                    <select id="currency-select" onchange="switchCurrencyMode()" class="bg-gray-800 text-white rounded-lg border border-gray-700 px-3 py-1.5 font-bold text-sm">
+                        <option value="usd">USD ($)</option>
+                        <option value="eur">EUR (€)</option>
+                        <option value="btc">BTC (₿)</option>
+                    </select>
+                </div>
+                <div class="bg-gray-800 px-4 py-2 rounded-xl border border-gray-700 text-right min-w-[180px]">
+                    <p class="text-gray-500 text-[10px] uppercase tracking-wider font-bold">Net Balance Worth</p>
+                    <h2 id="total-value" class="text-2xl font-black text-white mt-0.5">$0.00</h2>
+                </div>
+            </div>
+        </header>
+
+        <div id="alert-banner" class="hidden bg-gradient-to-r from-red-600 to-amber-600 text-white font-bold p-3 rounded-xl mb-6 shadow-xl animate-bounce flex justify-between items-center text-sm">
+            <span id="alert-msg">🚨 Price Target Trigger Breach Notification Detected!</span>
+            <button onclick="this.parentElement.classList.add('hidden')" class="bg-black/20 px-2 py-0.5 rounded text-xs">Dismiss</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-4 space-y-6">
+                <div class="bg-gray-800 p-4 rounded-xl border border-gray-700">
+                    <h3 class="text-sm font-bold mb-3 text-indigo-300 uppercase tracking-wide">Record Ledger Transaction</h3>
+                    <form id="crypto-form" class="space-y-2.5 text-xs">
+                        <input type="text" id="coin-id" placeholder="Coin ID Name (e.g. ripple, cardano)" class="w-full bg-gray-700 p-2 rounded" required>
+                        <input type="number" step="any" id="coin-amount" placeholder="Tokens Unit Purchase Amount" class="w-full bg-gray-700 p-2 rounded" required>
+                        <input type="number" step="any" id="coin-price" placeholder="Unit Price Paid Base Standard" class="w-full bg-gray-700 p-2 rounded" required>
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 font-bold py-2 rounded text-white">Commit Log Entry</button>
+                    </form>
+                </div>
+
+                <div class="bg-gray-800 p-4 rounded-xl border border-gray-700">
+                    <h3 class="text-sm font-bold mb-3 text-amber-400 uppercase tracking-wide">Set Real-Time Price Alert</h3>
+                    <form id="alert-form" class="space-y-2.5 text-xs">
+                        <input type="text" id="alert-coin-id" placeholder="Coin ID (e.g. bitcoin)" class="w-full bg-gray-700 p-2 rounded" required>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="alert-cond" class="bg-gray-700 p-2 rounded text-white font-semibold">
+                                <option value="ABOVE">Goes Above (▲)</option>
+                                <option value="BELOW">Drops Below (▼)</option>
+                            </select>
+                            <input type="number" step="any" id="alert-target" placeholder="Target Price" class="w-full bg-gray-700 p-2 rounded" required>
+                        </div>
+                        <button type="submit" class="w-full bg-amber-500 hover:bg-amber-600 text-gray-950 font-bold py-2 rounded">Arm Price Trigger</button>
+                    </form>
+                </div>
+
+                <div class="bg-gray-800 p-4 rounded-xl border border-gray-700 flex flex-col items-center">
+                    <h3 class="text-sm font-bold mb-4 text-indigo-300 self-start uppercase tracking-wide">Asset Weight Diversification</h3>
+                    <div class="w-full max-w-[200px] max-h-[200px]">
+                        <canvas id="allocationChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8 space-y-6">
+                <div class="bg-gray-800 p-4 rounded-xl border border-gray-700">
+                    <h3 class="text-sm font-bold mb-3 text-indigo-300 uppercase tracking-wide">Your Transaction Asset Log</h3>
+                    <div class="overflow-x-auto text-xs">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-gray-700 text-gray-400 uppercase font-bold tracking-wider text-[10px]">
+                                    <th class="pb-2">Asset ID</th>
+                                    <th class="pb-2">Token Value</th>
+                                    <th class="pb-2">Market Price</th>
+                                    <th class="pb-2">Net Value Balance</th>
+                                    <th class="pb-2">P/L Performance</th>
+                                    <th class="pb-2 text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="portfolio-table-body" class="divide-y divide-gray-700"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-gray-800 p-4 rounded-xl border border-gray-700">
+                        <h3 class="text-sm font-bold mb-2 text-cyan-400 uppercase tracking-wide flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span> Global Top 10 Indices
+                        </h3>
+                        <div class="divide-y divide-gray-750 max-h-[220px] overflow-y-auto text-xs pr-1" id="top10-container"></div>
+                    </div>
+
+                    <div class="bg-gray-800 p-4 rounded-xl border border-gray-700 flex flex-col justify-between">
+                        <div>
+                            <h3 class="text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400 uppercase tracking-wide">7-Day Analysis Engine View</h3>
+                            <p class="text-[11px] text-gray-400 mt-0.5">Click any asset ID in your portfolio table list log to render data trends below.</p>
+                        </div>
+                        <div class="w-full h-[150px] mt-4">
+                            <canvas id="historicalChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('user-display').textContent = localStorage.getItem('username');
+        const socket = io({ auth: { token: localStorage.getItem('token') } });
+        
+        // Form & Input elements variables reference initialization configuration pointers
+        const tableBody = document.getElementById('portfolio-table-body');
+        const top10Container = document.getElementById('top10-container');
+        const totalValueEl = document.getElementById('total-value');
+
+        // Global Chart instances references trackers arrays variables
+        let allocationChartInstance = null;
+        let historicalChartInstance = null;
+        let localFiatSymbol = '$';
+
+        // Feature 2: Switch Currency Configuration Call Handler Engine
+        function switchCurrencyMode() {
+            const chosenFiat = document.getElementById('currency-select').value;
+            socket.emit('changeCurrency', chosenFiat);
+        }
+
+        // Feature 3: Catch incoming background system notifications pushes triggers alerts events matches
+        socket.on('alertTriggered', (alert) => {
+            const banner = document.getElementById('alert-banner');
+            document.getElementById('alert-msg').textContent = `🚨 Trigger Break Alert: ${alert.coinId.toUpperCase()} has moved ${alert.condition} your target threshold of ${localFiatSymbol}${alert.price.toLocaleString()}!`;
+            banner.classList.remove('hidden');
+        });
+
+        socket.on('dashboardUpdate', (data) => {
+            // Adjust current dynamic symbol indicators definitions tracking configurations
+            localFiatSymbol = data.fiat === 'usd' ? '$' : data.fiat === 'eur' ? '€' : '₿';
+            
+            // 1. Render Top 10 Feed
+            top10Container.innerHTML = '';
+            data.top10.forEach((coin, idx) => {
+                const isUp = coin.change24h >= 0;
+                top10Container.insertAdjacentHTML('beforeend', `
+                    <div class="flex justify-between items-center py-2">
+                        <span class="capitalize font-bold text-white">#${idx+1} ${coin.id}</span>
+                        <div class="text-right font-mono">
+                            <p class="font-bold">${localFiatSymbol}${coin.price.toLocaleString(undefined, {minimumFractionDigits: 2})}</p>
+                            <p class="${isUp ? 'text-green-400':'text-red-400'} text-[10px]">${isUp?'▲':'▼'} ${Math.abs(coin.change24h).toFixed(2)}%</p>
+                        </div>
+                    </div>
+                `);
+            });
+
+            // 2. Render Main portfolio Ledger and compute values metrics 
+            tableBody.innerHTML = '';
+            let grandTotal = 0;
+            let chartLabels = [];
+            let chartValues = [];
+
+            if(data.portfolio.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-gray-500">No entries recorded.</td></tr>';
+                totalValueEl.textContent = `${localFiatSymbol}0.00`;
+                updatePieChart([], []); // Clear weight graphs metrics view
+                return;
+            }
+
+            data.portfolio.forEach(asset => {
+                grandTotal += asset.currentValue;
+                const isProfit = asset.profitLoss >= 0;
+                
+                // Track metrics array for feature 4 distribution weights computation calculations mapping allocations 
+                chartLabels.push(asset.coinId);
+                chartValues.push(asset.currentValue);
+
+                tableBody.insertAdjacentHTML('beforeend', `
+                    <tr class="hover:bg-gray-750 transition-colors">
+                        <td class="py-3 font-bold capitalize text-cyan-400 cursor-pointer underline" onclick="loadHistoricalTrendChart('${asset.coinId}')">${asset.coinId}</td>
+                        <td class="py-3 font-mono">${asset.amount}</td>
+                        <td class="py-3 font-mono text-gray-400">${localFiatSymbol}${asset.currentPrice.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                        <td class="py-3 font-semibold font-mono">${localFiatSymbol}${asset.currentValue.toLocaleString(undefined, {minimumFractionDigits:2})}</td>
+                        <td class="py-3 font-mono font-bold ${isProfit ? 'text-green-400' : 'text-red-400'}">
+                            ${isProfit ? '+' : ''}${localFiatSymbol}${asset.profitLoss.toLocaleString(undefined, {minimumFractionDigits:2})} (${asset.profitLossPercentage.toFixed(2)}%)
+                        </td>
+                        <td class="py-3 text-center">
+                            <button onclick="deleteTransactionEntry(${asset.id})" class="text-red-500 hover:text-red-400 font-bold text-xs bg-red-500/10 px-2 py-0.5 rounded border border-red-500/20">Wipe</button>
+                        </td>
+                    </tr>
+                `);
+            });
+
+            totalValueEl.textContent = `${localFiatSymbol}${grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            
+            // Feature 4: Pass structural changes parameters into active pie chart instance update render routines
+            updatePieChart(chartLabels, chartValues);
+        });
+
+        // Feature 5: Delete operational controller interaction script handler logic execution setup 
+        async function deleteTransactionEntry(id) {
+            if(!confirm("Are you sure you want to delete this specific ledger asset log entry completely from your database profile?")) return;
+            await fetch(`/api/portfolio/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
+            });
+        }
+
+        // Feature 3: Manage dynamic user programmatic alerts requests registration submission operations tracking handler configurations setup
+        document.getElementById('alert-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const res = await fetch('/api/alerts', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + localStorage.getItem('token')
+                },
+                body: JSON.stringify({
+                    id: document.getElementById('alert-coin-id').value,
+                    targetPrice: document.getElementById('alert-target').value,
+                    condition: document.getElementById('alert-cond').value
+                })
+            });
+            if(res.ok) { alert("Success! Price target tracker armed successfully."); document.getElementById('alert-form').reset(); }
+        });
+
+        // Standard Add Assets handling operations configuration sequence block setups logic loops routines execution functions
+        document.getElementById('crypto-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await fetch('/api/portfolio', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + localStorage.getItem('token')
+                },
+                body: JSON.stringify({
+                    id: document.getElementById('coin-id').value,
+                    amount: document.getElementById('coin-amount').value,
+                    buyPrice: document.getElementById('coin-price').value
+                })
+            });
+            document.getElementById('crypto-form').reset();
+        });
+
+        // Feature 4: Allocation weight visualization initialization/update logic code block function execution mapping interface definitions
+        function updatePieChart(labels, values) {
+            const ctx = document.getElementById('allocationChart').getContext('2d');
+            if (allocationChartInstance) {
+                allocationChartInstance.data.labels = labels;
+                allocationChartInstance.data.datasets[0].data = values;
+                allocationChartInstance.update();
+            } else {
+                allocationChartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: values,
+                            backgroundColor: ['#818cf8', '#22d3ee', '#34d399', '#f34775', '#fbbf24', '#a78bfa', '#f472b6'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: { plugins: { legend: { display: false } }, responsive: true }
+                });
+            }
+        }
+
+        // Feature 1: Historical price trend 7-day data parsing fetching chart implementation sequence functionality code block setup
+        async function loadHistoricalTrendChart(coinId) {
+            const res = await fetch(`/api/charts/${coinId}`);
+            const chartPrices = await res.json();
+            
+            const ctx = document.getElementById('historicalChart').getContext('2d');
+            if(historicalChartInstance) historicalChartInstance.destroy(); // Clear configuration layout variables canvas memory footprints prior recreating structural definitions
+
+            historicalChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['7d Ago', '6d Ago', '5d Ago', '4d Ago', '3d Ago', '2d Ago', 'Current'],
+                    datasets: [{
+                        label: `${coinId.toUpperCase()} Trend Line`,
+                        data: chartPrices,
+                        borderColor: '#22d3ee',
+                        tension: 0.3,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { grid: { color: '#374151' } }, x: { grid: { display: false } } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        if (!localStorage.getItem('token')) { 
+        window.location.href = 'login.html'; 
+    }
+        function logout() { localStorage.clear(); window.location.href = 'login.html'; }
+    </script>
+</body>
+</html>
